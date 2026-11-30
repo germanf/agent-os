@@ -16,7 +16,7 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
-  tests:
+  python-tests:
     name: Python tests and lint
     if: startsWith(github.head_ref || github.ref_name, 'gpt/')
     runs-on: ubuntu-latest
@@ -39,7 +39,7 @@ jobs:
           python -m pip install -r dashboard/requirements.txt
           python -m pip install pytest ruff
 
-      - name: Run test suite
+      - name: Run Python test suite
         run: python -m pytest -q
 
       - name: Run lint
@@ -47,3 +47,39 @@ jobs:
 
       - name: Compile Python modules
         run: python -m compileall -q dashboard
+
+  frontend-tests:
+    name: Frontend tests and build
+    if: startsWith(github.head_ref || github.ref_name, 'gpt/')
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    defaults:
+      run:
+        working-directory: dashboard/frontend
+
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+        with:
+          path: .
+
+      - name: Set up pnpm
+        uses: pnpm/action-setup@v4
+        with:
+          version: 10
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+          cache-dependency-path: dashboard/frontend/pnpm-lock.yaml
+
+      - name: Install frontend dependencies
+        run: pnpm install --frozen-lockfile
+
+      - name: Run frontend tests
+        run: pnpm run test -- --run
+
+      - name: Build frontend
+        run: pnpm run build
