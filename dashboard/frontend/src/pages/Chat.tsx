@@ -15,6 +15,7 @@ import {
 import ChatSidebar, { type ChatSummary } from "../components/ChatSidebar";
 import ChatBubbleAssistant from "../components/ChatBubbleAssistant";
 import { IconMic, IconPaperclip, IconPanelLeft, IconSend, IconVolume } from "../components/icons";
+import { iterSSEFrames, parseChatEvent, type NormalizedEvent } from "../lib/chatEvents";
 
 interface BubbleItem {
   kind: "bubble";
@@ -42,13 +43,6 @@ interface ChatDetail extends ChatSummary {
   messages: PersistedMessage[];
 }
 
-type NormalizedEvent =
-  | { type: "text_delta"; content: string }
-  | { type: "tool_use"; id: string; name: string; input: unknown }
-  | { type: "tool_result"; id: string; content: string }
-  | { type: "assistant_message"; content: string; tool_calls: { id: string; name: string; input: unknown; result?: string }[] }
-  | { type: "done" };
-
 function formatFileSize(bytes: number): string {
   if (bytes === 0) return "0 B";
   const k = 1024;
@@ -61,8 +55,7 @@ export default function Chat() {
   const { chatId } = useParams<{ chatId: string }>();
   const navigate = useNavigate();
 
-  const firstRef = useRef(true);
-  const sseRef = useRef<EventSource | null>(null);
+  const streamAbortRef = useRef<AbortController | null>(null);
   const currentAssistantId = useRef<string | null>(null);
   const currentAssistantTextRef = useRef("");
   const receivedAnyRef = useRef(false);
@@ -71,13 +64,9 @@ export default function Chat() {
   const ttsEnabledRef = useRef(false);
   const speechLangRef = useRef<string>(readStoredSpeechLang());
   const recognitionRef = useRef<{ stop: () => void } | null>(null);
-  const currentJobIdRef = useRef<string | null>(null);
   const currentChatIdRef = useRef<string | null>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
-  const startChatStreamRef = useRef(startChatStream);
-  startChatStreamRef.current = startChatStream;
 
-  const [chatMeta, setChatMeta] = useState<ChatDetail | null>(null);
   const [items, setItems] = useState<ChatItem[]>([]);
   const [input, setInput] = useState("");
   const [sending, setSending] = useState(false);
@@ -110,12 +99,6 @@ export default function Chat() {
     if (!chatId) return;
     currentChatIdRef.current = chatId;
     getJSON<ChatDetail>(`/api/chats/${chatId}`).then(chat => {
-      setChatMeta(chat);
-      // True until the assistant has actually replied at least once — not just
-      // "no messages at all" — so a hard-crashed first attempt (which still
-      // persists the user's message) doesn't make the retry use --resume on a
-      // claude session that was never created.
-      firstRef.current = !chat.messages.some(m => m.role === "assistant");
       const loaded: ChatItem[] = [];
       for (const msg of chat.messages) {
         if (msg.role === "user") {
@@ -143,12 +126,10 @@ export default function Chat() {
     }
   }
 
-  // Reconnect SSE when visibility changes: when the app comes back to foreground,
-  // always reconcile with server state to recover any messages that arrived while backgrounded.
-  // If the job is still running, reconnect the stream to continue receiving updates.
+  // Reconcile with server state when returning to foreground, unless an SSE stream is active.
   useEffect(() => {
     const handleVisibilityChange = async () => {
-      if (document.visibilityState !== "visible" || !currentChatIdRef.current) {
+      if (document.visibilityState !== "visible" || !currentChatIdRef.current || streamAbortRef.current) {
         return;
       }
 
@@ -172,28 +153,7 @@ export default function Chat() {
         }
         setItems(loaded);
         scrollToBottom();
-
-        // If there's an active job still running, reconnect the stream to catch live updates
-        if (currentJobIdRef.current && sseRef.current === null) {
-          try {
-            const job = await getJSON<{ status: string }>(`/api/jobs/${currentJobIdRef.current}`);
-            if (job.status === "running" || job.status === "queued") {
-              // Job is still active; reconnect to the stream
-              startChatStreamRef.current(currentJobIdRef.current);
-            } else {
-              // Job finished; just mark sending as done
-              setSending(false);
-              currentJobIdRef.current = null;
-            }
-          } catch {
-            // Job not found or error getting status; assume it's done
-            setSending(false);
-            currentJobIdRef.current = null;
-          }
-        } else {
-          // No active job, just stop sending state
-          setSending(false);
-        }
+        setSending(false);
       } catch (err) {
         console.error("Failed to reconcile chat state after backgrounding:", err);
         // Don't crash; let UI stay stable
@@ -275,57 +235,41 @@ export default function Chat() {
 
     if (evt.type === "done") {
       currentAssistantId.current = null;
-      firstRef.current = false;
     }
   }
 
-  function startChatStream(jobId: string) {
-    sseRef.current?.close();
-    currentJobIdRef.current = jobId;
-    let retries = 0;
-    const MAX_RETRIES = 5;
-
-    function connect() {
-      sseRef.current?.close();
-      const sse = new EventSource(`/api/jobs/${jobId}/events`);
-      sseRef.current = sse;
-
-      sse.onmessage = e => {
-        retries = 0;
-        try {
-          const evt: NormalizedEvent = JSON.parse(e.data);
-          handleNormalizedEvent(evt);
-        } catch {
-          return;
-        }
-      };
-
-      sse.addEventListener("done", () => {
-        sse.close();
-        sseRef.current = null;
-        currentJobIdRef.current = null;
-        setSending(false);
-        if (!receivedAnyRef.current) {
-          addBubble("assistant", "⚠️ No se obtuvo respuesta. Probá reenviar el mensaje.");
-        }
-        setRefreshKey(k => k + 1);
-      });
-
-      sse.onerror = () => {
-        sse.close();
-        if (retries < MAX_RETRIES) {
-          retries++;
-          const delay = Math.min(1000 * 2 ** retries, 30000);
-          setTimeout(connect, delay);
-        } else {
-          sseRef.current = null;
-          currentJobIdRef.current = null;
-          setSending(false);
-        }
-      };
+  async function consumeChatStream(res: Response) {
+    streamAbortRef.current?.abort();
+    const abort = new AbortController();
+    streamAbortRef.current = abort;
+    if (!res.body) {
+      streamAbortRef.current = null;
+      setSending(false);
+      addBubble("assistant", "⚠️ No se obtuvo respuesta. Probá reenviar el mensaje.");
+      return;
     }
 
-    connect();
+    try {
+      for await (const frame of iterSSEFrames(res.body, abort.signal)) {
+        const evt = parseChatEvent(frame);
+        if (!evt) continue;
+        if (evt.type === "done") break;
+        handleNormalizedEvent(evt);
+      }
+      if (!receivedAnyRef.current) {
+        addBubble("assistant", "⚠️ No se obtuvo respuesta. Probá reenviar el mensaje.");
+      }
+    } catch (err) {
+      if (!abort.signal.aborted) {
+        console.error("Chat stream failed:", err);
+        addBubble("assistant", "⚠️ Error al leer la respuesta. Probá reenviar el mensaje.");
+      }
+    } finally {
+      if (streamAbortRef.current === abort) streamAbortRef.current = null;
+      currentAssistantId.current = null;
+      setSending(false);
+      setRefreshKey(k => k + 1);
+    }
   }
 
   function handleFileSelect(e: React.ChangeEvent<HTMLInputElement>) {
@@ -443,10 +387,8 @@ export default function Chat() {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({
-        session_id: chatId,
+        chat_id: chatId,
         message,
-        first: firstRef.current,
-        project_id: chatMeta?.project_id ?? null,
         file_paths: filePaths.length > 0 ? filePaths : null,
       }),
     });
@@ -455,8 +397,7 @@ export default function Chat() {
       setSending(false);
       return;
     }
-    const { job_id } = await res.json();
-    startChatStream(job_id);
+    await consumeChatStream(res);
   }
 
   function toggleListening() {

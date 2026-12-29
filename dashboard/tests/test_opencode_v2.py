@@ -239,3 +239,35 @@ def test_chat_completion_waits_for_assistant_message(monkeypatch):
     assert calls["messages"] is True
     assert result["choices"][0]["message"]["content"] == "done"
     assert result["session_id"] == "ses_test"
+
+
+def test_chat_routes_honor_chat_backend_env(monkeypatch):
+    import asyncio
+
+    from dashboard.models.schemas import ChatCreateRequest
+    from dashboard.routes import chats as chats_route
+
+    monkeypatch.setenv("CHAT_BACKEND", "opencode")
+    available = {
+        "claude": SimpleNamespace(name="claude"),
+        "opencode": SimpleNamespace(name="opencode"),
+    }
+    monkeypatch.setattr("dashboard.backends.discover", lambda: available)
+    monkeypatch.setattr(chats_route, "discover", lambda: available)
+    created = {}
+
+    async def fake_create_chat(**kwargs):
+        created.update(kwargs)
+        return kwargs
+
+    monkeypatch.setattr(chats_route.chat_store, "create_chat", fake_create_chat)
+
+    create_chat = chats_route.create_chat.__wrapped__
+    asyncio.run(create_chat(SimpleNamespace(), ChatCreateRequest()))
+    assert created["tool_backend"] == "opencode"
+
+    asyncio.run(create_chat(SimpleNamespace(), ChatCreateRequest(tool_backend="claude")))
+    assert created["tool_backend"] == "claude"
+
+    assert asyncio.run(chats_route._get_backend_for_chat({"tool_backend": "claude"})) == "claude"
+    assert asyncio.run(chats_route._get_backend_for_chat({})) == "opencode"
