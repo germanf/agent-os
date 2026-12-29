@@ -4,7 +4,7 @@ from fastapi import APIRouter, File, HTTPException, Request, UploadFile
 from fastapi.responses import StreamingResponse
 
 from dashboard import chat_store, runner
-from dashboard.backends import discover
+from dashboard.backends import discover, select_backend
 from dashboard.backends import get as get_backend
 from dashboard.backends.protocol import Done
 from dashboard.config import BASE_DIR, UPLOADS_DIR
@@ -33,8 +33,16 @@ async def _event_stream(stream):
 router = APIRouter(prefix="/api", tags=["chats"])
 
 
+def _default_backend_name() -> str:
+    """Backend from CHAT_BACKEND when available, otherwise the first available backend."""
+    try:
+        return select_backend().name
+    except RuntimeError:
+        return "claude"
+
+
 async def _get_backend_for_chat(chat: dict) -> str:
-    tool_backend = chat.get("tool_backend") or "claude"
+    tool_backend = chat.get("tool_backend") or _default_backend_name()
     available = discover()
     if tool_backend not in available:
         if available:
@@ -60,7 +68,7 @@ async def list_chats(request: Request, project_id: int = None):
 @router.post("/chats", response_model=ChatResponse)
 @limiter.limit("10/minute")
 async def create_chat(request: Request, body: ChatCreateRequest):
-    backend = body.tool_backend or "claude"
+    backend = body.tool_backend or _default_backend_name()
     chat = await chat_store.create_chat(
         project_id=body.project_id,
         tool_backend=backend,

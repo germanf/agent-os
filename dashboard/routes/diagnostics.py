@@ -164,14 +164,20 @@ def _check_memory():
 def _check_cpu():
     t0 = time.time()
     try:
-        load1, load5, load15 = os.getloadavg()
         cores = os.cpu_count() or 1
+        if hasattr(os, "getloadavg"):
+            load1, load5, load15 = os.getloadavg()
+            ratio = load1 / cores
+            st = "healthy" if ratio < 2 else "degraded" if ratio < 4 else "unavailable"
+            details = {"load_1m": round(load1, 2), "load_5m": round(load5, 2),
+                       "load_15m": round(load15, 2), "cores": cores}
+        else:
+            # Windows has no getloadavg(); psutil provides an equivalent CPU usage metric.
+            pct = psutil.cpu_percent(interval=None)
+            st = "healthy" if pct < 80 else "degraded" if pct < 95 else "unavailable"
+            details = {"cpu_percent": pct, "cores": cores}
         lat = (time.time() - t0) * 1000
-        ratio = load1 / cores
-        st = "healthy" if ratio < 2 else "degraded" if ratio < 4 else "unavailable"
-        return HealthComponent(name="cpu", status=st, latency_ms=lat,
-                               details={"load_1m": round(load1, 2), "load_5m": round(load5, 2),
-                                        "load_15m": round(load15, 2), "cores": cores})
+        return HealthComponent(name="cpu", status=st, latency_ms=lat, details=details)
     except Exception as e:
         lat = (time.time() - t0) * 1000
         return HealthComponent(name="cpu", status="unavailable", latency_ms=lat,

@@ -11,8 +11,10 @@
 | `HEADROOM_HOST` | `127.0.0.1` | No | Host del proxy Headroom |
 | `HEADROOM_LEARN_INTERVAL_HOURS` | `168` | No | Intervalo del bucle de aprendizaje (horas, 7 días) |
 | `HEADROOM_STATELESS` | `true` | No | Modo stateless de Headroom |
-| `OPCODE_SERVER_PORT` | `8899` | No | Puerto del servidor OpenCode |
-| `OPCODE_SERVER_HOST` | `127.0.0.1` | No | Host del servidor OpenCode |
+| `OPCODE_SERVER_PORT` | `8899` | No | Puerto del servidor OpenCode v2 |
+| `OPCODE_SERVER_HOST` | `127.0.0.1` | No | Host del servidor OpenCode v2 |
+| `OPENCODE_PASSWORD` | — | Para v2 | Contraseña de Basic Auth de `opencode serve` (el usuario siempre es `opencode`) |
+| `OPCODE_WORKDIR` | cwd de la CLI | No | Directorio de trabajo de las sesiones OpenCode v2 |
 | `HERMES_CURATOR_INTERVAL_HOURS` | `24` | No | Intervalo del bucle de revisión del curator |
 | `PLATFORM_CRON_TICK_INTERVAL` | `30` | No | Intervalo del tick de cron en segundos |
 | `LOG_JSON` | — | No | Habilitar serialización JSON de logs (cualquier valor) |
