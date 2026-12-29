@@ -11,8 +11,10 @@
 | `HEADROOM_HOST` | `127.0.0.1` | No | Headroom proxy host |
 | `HEADROOM_LEARN_INTERVAL_HOURS` | `168` | No | Learning loop interval (hours, default 7 days) |
 | `HEADROOM_STATELESS` | `true` | No | Headroom stateless mode |
-| `OPCODE_SERVER_PORT` | `8899` | No | OpenCode server port |
-| `OPCODE_SERVER_HOST` | `127.0.0.1` | No | OpenCode server host |
+| `OPCODE_SERVER_PORT` | `8899` | No | OpenCode v2 server port |
+| `OPCODE_SERVER_HOST` | `127.0.0.1` | No | OpenCode v2 server host |
+| `OPENCODE_PASSWORD` | — | For v2 | Basic auth password for `opencode serve` (user is always `opencode`) |
+| `OPCODE_WORKDIR` | CLI cwd | No | Working directory for OpenCode v2 sessions |
 | `HERMES_CURATOR_INTERVAL_HOURS` | `24` | No | Curator review loop interval |
 | `PLATFORM_CRON_TICK_INTERVAL` | `30` | No | Cron tick interval in seconds |
 | `LOG_JSON` | — | No | Enable JSON log serialization (set to any value) |

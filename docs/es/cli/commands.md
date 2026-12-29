@@ -46,12 +46,18 @@ headroom learn                                 # Aprender de patrones
 headroom status                                # Estado del proxy
 ```
 
-### OpenCode
+### OpenCode (v2)
 
 ```bash
-opencode serve --port 8899                     # Iniciar servidor
-opencode run "implementar feature"             # Tarea única
+$env:OPENCODE_PASSWORD = "secreto"
+opencode serve --port 8899 --hostname 127.0.0.1  # Iniciar servidor v2 (Basic Auth: opencode:<password>)
+opencode run "implementar feature"               # Tarea única (--format json)
 ```
+
+El backend `opencode` del dashboard usa la API v2 de sesiones/eventos (`/api/session`,
+`/api/session/{id}/prompt`, `/api/event`). Configurá `OPENCODE_PASSWORD` con el mismo
+valor en `opencode serve` y en `uvicorn`. En Windows, `install.sh` es solo Linux/macOS;
+ver `docs/es/development/windows.md`.
 
 ## Comandos Internos
 
