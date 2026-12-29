@@ -1,0 +1,42 @@
+{
+  "name": "agent-os-windows",
+  "description": "Services started automatically when OpenCode starts (tasks.json / launch.json equivalent)",
+  "enabled": true,
+  "services": [
+    {
+      "name": "opencode-serve",
+      "host": "127.0.0.1",
+      "port": 8899,
+      "command": "C:\\Users\\<you>\\.local\\bin\\opencode.exe",
+      "args": ["serve", "--port", "8899", "--hostname", "127.0.0.1"],
+      "cwd": "C:\\Users\\<you>",
+      "prependPath": "C:\\Users\\<you>\\.local\\bin",
+      "env": {
+        "OPENCODE_PASSWORD": "choose-an-opencode-server-password"
+      },
+      "readyUrl": "http://127.0.0.1:8899/api/info",
+      "readyAuth": "opencode:choose-an-opencode-server-password",
+      "readyTimeoutMs": 20000
+    },
+    {
+      "name": "agent-os-dashboard",
+      "host": "127.0.0.1",
+      "port": 8765,
+      "command": "C:\\path\\to\\agent-os\\.venv\\Scripts\\python.exe",
+      "args": ["-m", "uvicorn", "dashboard.main:app", "--host", "127.0.0.1", "--port", "8765"],
+      "cwd": "C:\\path\\to\\agent-os",
+      "prependPath": "C:\\Users\\<you>\\.local\\bin",
+      "env": {
+        "DASH_USER": "admin",
+        "DASH_PASS": "choose-a-long-password",
+        "CHAT_BACKEND": "opencode",
+        "OPENCODE_PASSWORD": "choose-an-opencode-server-password",
+        "OPCODE_SERVER_HOST": "127.0.0.1",
+        "OPCODE_SERVER_PORT": "8899",
+        "OPCODE_WORKDIR": "C:\\path\\to\\agent-os"
+      },
+      "readyUrl": "http://127.0.0.1:8765/api/health",
+      "readyTimeoutMs": 20000
+    }
+  ]
+}

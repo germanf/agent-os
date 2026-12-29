@@ -60,5 +60,28 @@ Endpoints de verificación:
 - `GET /api/backends` → `opencode` debe figurar `available: true`
 - `POST /api/chats` con `{"tool_backend": "opencode"}` y luego `POST /api/chat/send`
 
+## 4. Arranque automático al abrir OpenCode (equivalente a `tasks.json` / `launch.json`)
+
+OpenCode v2 descubre plugins globales en `%USERPROFILE%\.config\opencode\plugins\` y ejecuta `setup()` cada vez que arranca su servidor en segundo plano. Con eso, `opencode serve` (8899) y el dashboard (8765) se levantan solos, en orden y sin duplicar procesos si ya están activos.
+
+Copiá las plantillas de `docs/examples/opencode-launch/` y reemplazá las rutas y contraseñas:
+
+```powershell
+$cfg = "$env:USERPROFILE\.config\opencode"
+New-Item -ItemType Directory -Force "$cfg\plugins" | Out-Null
+Copy-Item docs\examples\opencode-launch\agent-os.launch.json "$cfg\agent-os.launch.json"
+Copy-Item docs\examples\opencode-launch\agent-os-launch.ts "$cfg\plugins\agent-os-launch.ts"
+```
+
+El archivo `agent-os.launch.json` declara cada servicio (`command`, `args`, `cwd`, `env`, `prependPath`, `readyUrl`, `readyAuth`, `port`) y el plugin `agent-os-launch.ts` los inicia de forma idempotente: si el puerto ya responde, no hace nada; si no, lanza el proceso independiente y espera a que `readyUrl` devuelva 200 antes de pasar al siguiente.
+
+Para aplicar cambios o recargar OpenCode sin cerrar la sesión:
+
+```powershell
+opencode service restart
+```
+
+Verificación: `Get-NetTCPConnection -LocalPort 8899,8765 -State Listen` y `GET /api/backends` → `opencode: available: true`. Poné `"enabled": false` en `agent-os.launch.json` para desactivar el arranque automático.
+
 > `sandbox/` con Docker es opcional y requiere Docker Desktop.
 > `git config core.hooksPath .githooks` habilita el pre-push hook (necesita Git Bash en PATH).
