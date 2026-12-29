@@ -35,6 +35,7 @@ $env:DASH_USER = "admin"
 $env:DASH_PASS = "choose-a-long-password"
 $env:CHAT_BACKEND = "opencode"
 $env:OPENCODE_PASSWORD = "choose-an-opencode-server-password"
+$env:OPCODE_WORKDIR = (Get-Location).Path   # directory for OpenCode v2 sessions
 ```
 
 In a **second terminal**, start the OpenCode v2 server on the port expected by the dashboard:

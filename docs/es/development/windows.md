@@ -35,6 +35,7 @@ $env:DASH_USER = "admin"
 $env:DASH_PASS = "una-contrasena-larga"
 $env:CHAT_BACKEND = "opencode"
 $env:OPENCODE_PASSWORD = "password-del-servidor-opencode"
+$env:OPCODE_WORKDIR = (Get-Location).Path   # directorio de las sesiones de OpenCode v2
 ```
 
 En una **segunda terminal**, levantá el servidor v2 en el puerto que espera el dashboard:
